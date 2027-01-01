@@ -1,5 +1,5 @@
-name: clean_background_removal
-title: Clean Background Removal
-description: Remove image backgrounds by local segmentation with original subject pixels and real transparency, when a clean cutout, sticker, product shot or composite asset is needed.
+name: truecut_background_bg_removal
+title: Truecut Background BG Removal
+description: Remove image backgrounds by local segmentation with original subject pixels and real transparency, when a clean cutout, sticker, product shot or composite asset is needed. Multi-model including anime, alpha matting, compare mode, preview sheets, light QC JSON and batch cache. No API key, no credits, runs on CPU.
 category: Media
 include_in_prompt: true

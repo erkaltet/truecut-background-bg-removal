@@ -1,4 +1,9 @@
-# Clean Background Removal
+---
+name: truecut-background-bg-removal
+description: Remove image backgrounds by local segmentation with original subject pixels and real transparency, when a clean cutout, sticker, product shot or composite asset is needed. Multi-model including anime, alpha matting, compare mode, preview sheets, light QC JSON and batch cache. No API key, no credits, runs on CPU.
+---
+
+# Truecut Background BG Removal
 
 ## What this skill does
 

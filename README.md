@@ -1,4 +1,4 @@
-# Clean Background Removal
+# Truecut Background BG Removal
 
 Remove image backgrounds by **segmentation**, not generative redraw.
 
