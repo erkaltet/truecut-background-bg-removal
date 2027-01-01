@@ -195,7 +195,63 @@ def refine_alpha(alpha, args):
     return out
 
 
-def light_qc(alpha):
+def flat_background_key(img, alpha, mode):
+    """Rescue flat backgrounds the model kept as subject.
+
+    Anime and illustration models often keep a flat white background when the
+    subject also wears white: the mask then covers the background between and
+    around the characters. When the border is one flat color, key that exact
+    color out with a soft ramp. Subject whites usually differ from the
+    background color by more than the ramp, so clothing survives.
+    Returns (alpha_image, info_dict).
+    """
+    import numpy as np
+    from PIL import Image
+
+    info = {"flat_bg_applied": False}
+    if mode == "off":
+        return alpha, info
+    rgb = np.asarray(img.convert("RGB")).astype(float)
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    bg = np.median(border, axis=0)
+    border_dist = np.sqrt(((border - bg) ** 2).sum(axis=1))
+    share = float((border_dist <= 8).mean())
+    info["flat_bg_color"] = [int(round(c)) for c in bg]
+    info["flat_bg_border_share"] = round(share, 4)
+    if mode == "auto" and share < 0.30:
+        return alpha, info
+    dist = np.sqrt(((rgb - bg) ** 2).sum(axis=2))
+    key = np.clip((dist - 4) / 6, 0, 1)
+    model_alpha = np.asarray(alpha).astype(float)
+    arr = model_alpha * key
+    # White clothing highlights sit close to the background color and would
+    # go speckled. Deep inside the subject, trust the model again; exact
+    # background color stays keyed out even when enclosed by the subject.
+    from scipy import ndimage as _ndi
+
+    interior = _ndi.distance_transform_edt(arr > 32) > 3
+    restore = interior & (dist > 4)
+    arr[restore] = np.maximum(arr[restore], model_alpha[restore])
+    # Drop small islands the keying detached (icon outlines, specks).
+    from scipy import ndimage
+
+    mask = arr > 127
+    labels, count = ndimage.label(mask)
+    if count > 1:
+        sizes = ndimage.sum_labels(mask, labels, index=range(1, count + 1))
+        largest = int(np.argmax(sizes)) + 1
+        drop_labels = [i + 1 for i, size in enumerate(sizes)
+                       if i + 1 != largest and size < 0.01 * mask.size]
+        if drop_labels:
+            arr[np.isin(labels, drop_labels)] = 0
+    info["flat_bg_applied"] = True
+    residual = float(((arr > 127) & (dist <= 6)).mean())
+    info["residual_flat_bg"] = round(residual, 4)
+    return Image.fromarray(arr.astype("uint8"), mode="L"), info
+
+
+
+def light_qc(alpha, flat_info=None):
     """Cheap sanity checks from the mask itself. No human review step."""
     import numpy as np
 
@@ -210,6 +266,8 @@ def light_qc(alpha):
         warnings.append("tiny_subject")
     if coverage > 0.995:
         warnings.append("subject_fills_frame")
+    if flat_info and flat_info.get("residual_flat_bg", 0) > 0.02:
+        warnings.append("residual_flat_background")
     bbox = alpha.getbbox()
     corners = [arr[0, 0], arr[0, -1], arr[-1, 0], arr[-1, -1]]
     corner_clear = float(np.mean([c < 16 for c in corners]))
@@ -219,6 +277,7 @@ def light_qc(alpha):
         "bbox": list(bbox) if bbox else None,
         "transparent_corners": corner_clear,
         "warnings": warnings,
+        **(flat_info or {}),
     }
 
 
@@ -258,7 +317,9 @@ def cutout_image(img, model: str, args):
     if result.size != img.size:
         result = result.resize(img.size)
 
-    alpha = refine_alpha(result.getchannel("A"), args)
+    alpha, flat_info = flat_background_key(
+        img, result.getchannel("A"), getattr(args, "flat_bg", "auto"))
+    alpha = refine_alpha(alpha, args)
 
     # Original subject pixels stay untouched. Only the alpha channel and,
     # when decontamination ran inside rembg, semi transparent edge pixels
@@ -269,7 +330,7 @@ def cutout_image(img, model: str, args):
     else:
         out = img.copy()
         out.putalpha(alpha)
-    return out, alpha
+    return out, alpha, flat_info
 
 
 def shape_output(cutout, args):
@@ -315,7 +376,7 @@ def settings_key(args, model: str) -> str:
     keys = [
         "alpha_matting", "matting_fg", "matting_bg", "matting_erode",
         "decontaminate", "defringe", "feather", "cleanup", "keep_largest",
-        "fill_holes", "min_island_ratio", "trim", "padding", "square",
+        "fill_holes", "min_island_ratio", "flat_bg", "trim", "padding", "square",
         "size", "max_size", "format", "mask_only", "background",
     ]
     payload = {k: getattr(args, k) for k in keys}
@@ -326,8 +387,8 @@ def settings_key(args, model: str) -> str:
 def process_one(src: Path, args, model: str, tag: str = "") -> dict:
     started = time.time()
     img, icc, dpi = load_image(src)
-    cutout, alpha = cutout_image(img, model, args)
-    qc = light_qc(alpha)
+    cutout, alpha, flat_info = cutout_image(img, model, args)
+    qc = light_qc(alpha, flat_info)
 
     shaped = shape_output(cutout, args)
     if args.mask_only:
@@ -555,6 +616,7 @@ def run_selftest(args) -> int:
         matting_erode = 10
         decontaminate = False
         cleanup = True
+        flat_bg = "auto"
         keep_largest = False
         fill_holes = False
         min_island_ratio = 0.0005
@@ -562,7 +624,7 @@ def run_selftest(args) -> int:
         feather = 0.0
 
     model = resolve_model(args.model)
-    cutout, alpha = cutout_image(img, model, _Args())
+    cutout, alpha, flat_info = cutout_image(img, model, _Args())
     qc = light_qc(alpha)
 
     src = np.asarray(img)[..., :3]
@@ -618,6 +680,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-cleanup", dest="cleanup", action="store_false")
     parser.add_argument("--min-island-ratio", type=float, default=0.0005)
     parser.add_argument("--keep-largest", action="store_true", help="keep only the largest subject")
+    parser.add_argument("--flat-bg", choices=("auto", "on", "off"), default="auto",
+                        help="key out a flat border background the model kept, default auto")
     parser.add_argument("--fill-holes", action="store_true", help="fill holes inside the subject")
 
     parser.add_argument("--trim", action="store_true", help="crop to the subject")

@@ -39,6 +39,10 @@ The first run of each model downloads its weights once (the default general mode
 .venv/bin/python scripts/remove_background.py product.jpg --background "gradient:#102040-#e0f0ff" --format webp
 ```
 
+## Flat backgrounds
+
+Illustration models often keep a flat white background as subject when the character also wears white. With `--flat-bg auto` (the default), a flat border color is keyed out with a soft ramp after segmentation, and the JSON QC block reports `flat_bg_applied` and `residual_flat_bg`. Use `--flat-bg off` to disable or `--flat-bg on` to force it.
+
 ## Models
 
 | Alias | Model | Use it for |

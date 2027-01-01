@@ -50,6 +50,8 @@ description: Remove image backgrounds by local segmentation with original subjec
 
 - Add `--alpha-matting` for hair, fur and other fine edges. It is slower and worth it when strands matter.
 
+- Leave flat background rescue on (`--flat-bg auto`, the default). Illustration models often keep a flat white background as subject when the character also wears white, leaving background between and around the characters. When the border is one flat color, the script keys that exact color out with a soft ramp and reports `flat_bg_applied` plus `residual_flat_bg` in the QC block. Use `--flat-bg off` only when the subject truly is the border color, and `--flat-bg on` to force it.
+
 - Leave decontamination and island cleanup on. They remove background color spill and leftover specks. Turn them off with `--no-decontaminate` or `--no-cleanup` only when they visibly hurt the result.
 
 - Add `--defringe 1` when a thin halo survives, and `--feather 0.6` when the edge looks cut with scissors.
@@ -66,7 +68,7 @@ description: Remove image backgrounds by local segmentation with original subjec
 
 - Read the JSON report before claiming success. Check `ok`, the output path, and the light QC block.
 
-- Treat `empty_subject`, `tiny_subject` and `subject_fills_frame` warnings as a failed cut until you have looked at the image. Use `--strict` when warnings should fail the run.
+- Treat `empty_subject`, `tiny_subject`, `subject_fills_frame` and `residual_flat_background` warnings as a failed cut until you have looked at the image. Use `--strict` when warnings should fail the run.
 
 - Add `--preview` when edge quality matters. Inspect the white, black and checkerboard panels for halos, eaten strands and leftover background.
 
@@ -77,6 +79,8 @@ description: Remove image backgrounds by local segmentation with original subjec
 ## Know the limits
 
 - Glass, smoke, sheer fabric and other see through subjects segment poorly. Warn the user and show the preview instead of presenting the cut as clean.
+
+- Drawn outline elements that touch the subject, such as speech bubbles connected by line art, can survive as faint outlines. They are part of the illustration lines, not background color.
 
 - Several overlapping subjects come out as one cutout. This skill does not pick a subject by click or box.
 
