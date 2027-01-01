@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+*.onnx
+.rembg/
+.clean-cutout-cache.json
+*-cutout.png
+*-cutout-*.png
+*-preview.png
+*-compare.png

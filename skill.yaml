@@ -1,0 +1,5 @@
+name: clean_background_removal
+title: Clean Background Removal
+description: Remove image backgrounds by local segmentation with original subject pixels and real transparency, when a clean cutout, sticker, product shot or composite asset is needed.
+category: Media
+include_in_prompt: true
